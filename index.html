@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>EliorPay - Validation Triangulée</title>
+    
+    <!-- Support d'installation écran d'accueil mobile (PWA) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="EliorPay">
+    <link rel="apple-touch-icon" href="logo.png">
+    <link rel="icon" type="image/png" href="logo.png">
+
+    <!-- Chargement de Tailwind CSS pour un design web ultra-moderne -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chargement du SDK Supabase JS pour la synchronisation en temps réel -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        gpDark: '#0c1b33',
+                        gpBlue: '#2563eb',
+                        gpLight: '#f8fafc',
+                        gpGold: '#d97706'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        @keyframes scanLine {
+            0% { top: 0%; }
+            50% { top: 100%; }
+            100% { top: 0%; }
+        }
+        .scan-anim {
+            animation: scanLine 2.5s infinite linear;
+        }
+        @keyframes fadeToast {
+            0% { opacity: 0; transform: translateY(20px); }
+            15% { opacity: 1; transform: translateY(0); }
+            85% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(20px); }
+        }
+        .toast-active {
+            animation: fadeToast 4s forwards ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-gpLight text-slate-800 font-sans min-h-screen flex flex-col justify-between antialiased pb-safe">
+
+<div class="w-full max-w-5xl mx-auto p-4 flex-grow flex flex-col justify-center">
+
+    <!-- SYSTÈME DE TOAST FLUIDE -->
+    <div id="toastContainer" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none w-full max-w-sm px-4">
+        <!-- Généré dynamiquement par JavaScript -->
+    </div>
+
+    <!-- MODAL DE NOTIFICATION ET D'ACTION INTERNE -->
+    <div id="customModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 transform transition-all scale-95 duration-200">
+            <div class="flex items-center space-x-3 mb-4">
+                <div id="modalIconContainer" class="w-10 h-10 rounded-full flex items-center justify-center">
+                    <!-- Rempli dynamiquement -->
+                </div>
+                <h3 id="modalTitle" class="text-lg font-bold text-slate-900">Notification</h3>
+            </div>
+            <p id="modalMessage" class="text-slate-600 text-sm mb-6 leading-relaxed"></p>
+            <div class="space-y-2">
+                <button id="modalCopyBtn" class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl hidden">
+                    📋 Copier le lien de la commande
+                </button>
+                <button id="modalConfirmBtn" class="w-full py-3 bg-gpBlue hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 transition-all active:scale-[0.98]">
+                    D'accord, j'ai noté !
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ZONE DE RÉINITIALISATION DU MOT DE PASSE -->
+    <div id="zoneReinitialisation" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-40 items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <h3 class="text-lg font-black text-gpDark mb-1">Réinitialiser mon mot de passe</h3>
+            <p class="text-slate-500 text-xs mb-4 leading-relaxed">Entrez votre pseudo et le numéro de téléphone utilisé à l'inscription pour choisir un nouveau mot de passe.</p>
+            <div class="space-y-3">
+                <input type="text" id="resetUsername" placeholder="Votre pseudo (ex: gp-client-1234)" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+                <input type="tel" id="resetTelephone" placeholder="Numéro de téléphone de l'inscription" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+                <input type="password" id="resetNouveauMdp" placeholder="Nouveau mot de passe (4 caractères min.)" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+            </div>
+            <div class="flex gap-2 mt-4">
+                <button onclick="fermerReinitialisation()" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-xl text-sm transition-all">Annuler</button>
+                <button onclick="confirmerReinitialisation()" class="flex-1 py-3 bg-gpBlue hover:bg-blue-700 text-white font-bold rounded-xl text-sm shadow-md transition-all">Réinitialiser</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ECRAN DE CONFIRMATION CLIENT VIA LIEN (SANS COMPTE) -->
+    <div id="ecranLienClient" class="hidden w-full bg-white rounded-3xl shadow-xl border border-slate-100 p-6 sm:p-10 my-auto max-w-lg mx-auto">
+        <div class="text-center mb-6">
+            <img src="logo.png" onerror="this.src='https://placehold.co/120x120/0c1b33/ffffff?text=EliorPay'" alt="EliorPay Logo" class="h-10 w-auto mx-auto mb-4 filter drop-shadow-md">
+            <h2 class="text-xl font-black text-gpDark tracking-tight">Confirmation de votre achat</h2>
+            <p class="text-slate-500 text-xs mt-1">Aucun compte requis — vérifiez les détails puis confirmez.</p>
+        </div>
+        
+        <div id="lienClientContenu" class="space-y-4">
+            <div id="portalCardDetails" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-left space-y-2 shadow-inner">
+                <!-- Rempli dynamiquement avec les informations de la transaction via URL -->
+            </div>
+            <div id="portalActionZone" class="space-y-3">
+                <!-- Boutons d'interaction du client -->
+            </div>
+        </div>
+    </div>
+
+    <!-- SECTION D'AUTHENTIFICATION DOUBLE SECURE -->
+    <div id="authSection" class="w-full bg-white rounded-3xl shadow-xl border border-slate-100 overflow-hidden my-auto">
+        <div class="flex flex-col md:flex-row">
+            <!-- Côté illustration / logo de marque -->
+            <div class="hidden md:flex md:w-1/2 bg-gpDark items-center justify-center p-12 relative overflow-hidden">
+                <div class="absolute inset-0 bg-gradient-to-tr from-gpDark to-blue-900/50 opacity-90"></div>
+                <div class="relative z-10 text-center text-white">
+                    <img src="logo.png" onerror="this.src='https://placehold.co/180x180/0c1b33/ffffff?text=EliorPay'" alt="EliorPay Logo" class="mx-auto max-h-32 mb-6 drop-shadow-lg">
+                    <h1 class="text-3xl font-black tracking-tight mb-2">EliorPay</h1>
+                    <p class="text-blue-200 text-sm leading-relaxed max-w-xs mx-auto">La confiance absolue pour vos achats, ventes et livraisons par triangulation sécurisée.</p>
+                    
+                    <!-- Carte de confiance flottante -->
+                    <div class="mt-8 mx-auto max-w-[240px] bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-4 flex items-center gap-3 text-left shadow-xl">
+                        <img src="homme-image.jpg" onerror="this.src='https://placehold.co/56x56/2563eb/ffffff?text=Client'" alt="Utilisateur satisfait EliorPay" class="w-14 h-14 rounded-xl object-cover object-top flex-shrink-0 border border-white/20">
+                        <div>
+                            <div class="flex items-center gap-1 text-amber-300 text-xs mb-0.5">★★★★★</div>
+                            <p class="text-[11px] text-blue-100 leading-snug">« Mes fonds sont bloqués jusqu'à la livraison, enfin une transaction sereine. »</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Formulaire d'authentification principal -->
+            <div class="w-full md:w-1/2 p-6 sm:p-10 flex flex-col justify-center">
+                <div class="text-center mb-6">
+                    <div class="md:hidden flex justify-center mb-4">
+                        <img src="logo.png" onerror="this.style.display='none'; document.getElementById('logoSecours').style.display='flex';" alt="EliorPay Logo" class="max-h-16 filter drop-shadow-md">
+                        <div id="logoSecours" class="w-14 h-14 bg-gradient-to-tr from-gpDark to-gpBlue rounded-2xl flex items-center justify-center text-white font-black text-xl shadow-md" style="display:none;">EP</div>
+                    </div>
+                    <h2 class="text-2xl font-black text-gpDark tracking-tight">Espace Sécurisé</h2>
+                    <p class="text-slate-500 text-xs mt-1">Créez votre compte unique ou connectez-vous</p>
+                    
+                    <!-- Onglets de bascule Connexion / Inscription -->
+                    <div class="flex bg-slate-100 p-1 rounded-xl mt-5 border border-slate-200/50">
+                        <button id="tabConnexion" class="flex-1 py-2 text-xs font-bold rounded-lg transition-all text-white bg-gpBlue shadow-sm" onclick="basculerModeAuth('connexion')">Se connecter</button>
+                        <button id="tabInscription" class="flex-1 py-2 text-xs font-bold rounded-lg transition-all text-slate-600" onclick="basculerModeAuth('inscription')">Créer un compte</button>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <!-- SÉLECTION DU RÔLE DE CONNEXION -->
+                    <div id="zoneSelecteurRole">
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Sélectionnez votre profil :</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button id="roleAcheteur" onclick="choisirRole('acheteur')" class="role-btn py-3 px-2 bg-slate-50 border-2 border-transparent text-slate-600 rounded-xl font-bold text-xs flex flex-col items-center justify-center transition-all">
+                                <span class="text-lg mb-1">🛍️</span> Client
+                            </button>
+                            <button id="roleMarchand" onclick="choisirRole('marchand')" class="role-btn py-3 px-2 bg-blue-50 border-2 border-gpBlue text-gpBlue rounded-xl font-bold text-xs flex flex-col items-center justify-center transition-all">
+                                <span class="text-lg mb-1">🛒</span> Vendeur
+                            </button>
+                            <button id="roleLivreur" onclick="choisirRole('livreur')" class="role-btn py-3 px-2 bg-slate-50 border-2 border-transparent text-slate-600 rounded-xl font-bold text-xs flex flex-col items-center justify-center transition-all">
+                                <span class="text-lg mb-1">🛵</span> Livreur
+                            </button>
+                        </div>
+                        <p id="noteInscriptionMarchand" class="hidden text-[10px] text-slate-400 mt-2 leading-relaxed">
+                            L'inscription est réservée aux vendeurs. Les clients n'ont pas besoin de compte (ils reçoivent un lien), et les livreurs sont ajoutés par leur marchand partenaire.
+                        </p>
+                    </div>
+
+                    <!-- Zone de saisie dynamique -->
+                    <div class="space-y-3">
+                        <div id="usernameContainer">
+                            <label class="block text-xs font-bold text-slate-500 mb-1">Pseudo unique :</label>
+                            <input type="text" id="authUsername" placeholder="Ex: gp-client-1234" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-gpBlue outline-none transition-all">
+                        </div>
+                        
+                        <div id="zoneTelephoneInscription" class="hidden">
+                            <label class="block text-xs font-bold text-slate-500 mb-1">Numéro de téléphone :</label>
+                            <input type="tel" id="authTelephone" placeholder="Ex: +225 07 00 00 00 00" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-gpBlue outline-none transition-all">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 mb-1">Mot de passe secret :</label>
+                            <input type="password" id="authPassword" placeholder="Entrez votre code secret" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-gpBlue outline-none transition-all">
+                            <button type="button" id="lienMdpOublie" onclick="ouvrirReinitialisation()" class="mt-2 text-[11px] font-bold text-gpBlue hover:text-blue-700 hover:underline block text-right w-full">
+                                Mot de passe oublié ?
+                            </button>
+                        </div>
+                    </div>
+
+                    <button id="btnActionAuth" onclick="executerAuthentification()" class="w-full py-4 mt-2 bg-gpBlue hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 transition-all active:scale-[0.98] flex items-center justify-center space-x-2">
+                        <span>Se connecter en toute sécurité</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- INTERFACE APPLICATIVE INTERNE (Masquée par défaut avant connexion) -->
+    <div id="appInternalLayout" class="hidden w-full flex-grow flex flex-col space-y-6">
+        <!-- Barre de navigation haute -->
+        <header class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <img src="logo.png" onerror="this.src='https://placehold.co/40x40/0c1b33/ffffff?text=EP'" alt="EliorPay Logo" class="h-9 w-auto filter drop-shadow-sm">
+                <span class="font-black text-gpDark text-lg tracking-tight">EliorPay</span>
+            </div>
+            <div class="flex items-center space-x-2">
+                <span id="userSessionInfo" class="px-3 py-1.5 bg-blue-50 text-gpBlue rounded-xl text-xs font-bold border border-blue-100/50"></span>
+                <button onclick="deconnexion()" class="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl transition-all active:scale-95" title="Se déconnecter">
+                    🔌 <span class="hidden sm:inline">Déconnexion</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- ESPACE VENDEUR / MARCHAND -->
+        <div id="dashMarchand" class="dashboard-view hidden space-y-6">
+            <div class="bg-gradient-to-r from-emerald-500 to-teal-600 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+                <img src="logo.png" alt="" aria-hidden="true" class="absolute -right-6 -top-6 w-40 opacity-15 mix-blend-overlay rotate-6 pointer-events-none select-none">
+                <div class="relative z-10">
+                    <span class="text-xs font-bold uppercase tracking-widest text-emerald-100">EliorPay Pro</span>
+                    <h3 class="text-2xl font-black mt-1">Espace Vendeur Pro 🛒</h3>
+                    <p class="text-emerald-100 text-xs mt-2 leading-relaxed">Générez des contrats de vente étanches pour sécuriser vos marchandises avec vos clients et livreurs partenaires.</p>
+                </div>
+            </div>
+
+            <!-- Bilan Financier du Marchand -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm flex flex-col justify-between">
+                    <span class="text-slate-400 text-xs font-bold uppercase">Chiffre d'Affaires Encaissé</span>
+                    <h3 id="marchandCAEncaisse" class="text-2xl font-black text-emerald-600 mt-2">0 FCFA</h3>
+                    <span class="text-[10px] text-slate-400 mt-1">Fonds débloqués & reversés</span>
+                </div>
+                <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm flex flex-col justify-between">
+                    <span class="text-slate-400 text-xs font-bold uppercase">Fonds en Séquestre</span>
+                    <h3 id="marchandCASequestre" class="text-2xl font-black text-gpBlue mt-2">0 FCFA</h3>
+                    <span class="text-[10px] text-slate-400 mt-1">Bloqués en attente de livraison</span>
+                </div>
+                <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm flex flex-col justify-between">
+                    <span class="text-slate-400 text-xs font-bold uppercase">Frais de Livraison Réglés</span>
+                    <h3 id="marchandFraisLivraison" class="text-2xl font-black text-amber-600 mt-2">0 FCFA</h3>
+                    <span class="text-[10px] text-slate-400 mt-1">Payés aux livreurs partenaires</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Formulaire de contrat -->
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+                    <h4 class="text-sm font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-3 mb-4">📦 Nouveau Contrat Sécurisé</h4>
+                    <div class="space-y-3">
+                        <input type="text" id="mNomCourse" placeholder="Désignation de l'article (ex: Sac à main de luxe)" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+                        <input type="number" id="mMontantM" placeholder="Prix de la marchandise (FCFA)" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+                        <input type="number" id="mMontantL" placeholder="Frais de livraison (FCFA)" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+                        <button onclick="creerTransactionMarchand()" class="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl transition-all shadow-md shadow-emerald-500/10 active:scale-95">
+                            Générer le Contrat de Vente ⚡
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Statistiques de performance -->
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col justify-between">
+                    <div>
+                        <h4 class="text-sm font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-3 mb-4">📈 Performance des Ventes</h4>
+                        <p class="text-slate-500 text-xs">Aperçu rapide de l'activité commerciale en temps réel.</p>
+                    </div>
+                    <div class="mt-6 flex items-end justify-between h-24 pt-4 border-b border-slate-100">
+                        <div class="w-12 bg-emerald-100 rounded-t-lg h-[40%] flex items-end justify-center pb-1"><span class="text-[10px] font-bold text-emerald-600">40%</span></div>
+                        <div class="w-12 bg-emerald-200 rounded-t-lg h-[65%] flex items-end justify-center pb-1"><span class="text-[10px] font-bold text-emerald-700">65%</span></div>
+                        <div class="w-12 bg-emerald-500 rounded-t-lg h-[90%] flex items-end justify-center pb-1"><span class="text-[10px] font-bold text-white">90%</span></div>
+                    </div>
+                    <div class="flex justify-between text-[10px] font-bold text-slate-400 mt-2">
+                        <span>Lundi</span>
+                        <span>Mardi</span>
+                        <span>Aujourd'hui</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Historique Marchand -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+                <h4 class="text-sm font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-3 mb-4">📜 Vos Contrats et Codes émis</h4>
+                <div id="listeVentesMarchand" class="space-y-3"></div>
+            </div>
+        </div>
+
+        <!-- ESPACE LIVREUR -->
+        <div id="dashLivreur" class="dashboard-view hidden space-y-6">
+            <div class="bg-gradient-to-r from-amber-500 to-orange-600 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+                <img src="logo.png" alt="" aria-hidden="true" class="absolute -right-6 -top-6 w-40 opacity-15 mix-blend-overlay rotate-6 pointer-events-none select-none">
+                <div class="relative z-10">
+                    <span class="text-xs font-bold uppercase tracking-widest text-amber-100">EliorPay Express</span>
+                    <h3 class="text-2xl font-black mt-1">Espace Livreur Partenaire 🛵</h3>
+                    <p class="text-amber-100 text-xs mt-2 leading-relaxed">Acceptez des livraisons sécurisées et soyez payé instantanément dès la validation du client.</p>
+                </div>
+            </div>
+
+            <!-- Bilan Financier du Livreur -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm text-center flex flex-col justify-center">
+                    <span class="text-slate-400 text-xs font-bold uppercase mb-2">💰 Solde Gains Cumulé</span>
+                    <h2 id="livreurSoldeGains" class="text-3xl font-black text-emerald-600 tracking-tight">0 FCFA</h2>
+                    <p class="text-slate-400 text-[10px] mt-1">Crédité automatiquement après chaque livraison réussie.</p>
+                </div>
+                <div class="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm text-center flex flex-col justify-center">
+                    <span class="text-slate-400 text-xs font-bold uppercase mb-2">📦 Courses Terminées</span>
+                    <h2 id="livreurTotalCourses" class="text-3xl font-black text-gpBlue tracking-tight">0 courses</h2>
+                    <p class="text-slate-400 text-[10px] mt-1">Triangulations validées sans incident.</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Accepter une livraison -->
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+                    <h4 class="text-sm font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-3 mb-4">📋 Accepter une commande</h4>
+                    <p class="text-slate-500 text-xs mb-4">Saisissez le code de contrat transmis par le marchand pour prendre en charge sa livraison.</p>
+                    <div class="space-y-3">
+                        <input type="text" id="inputLivreurCodeMission" placeholder="Entrer le Code Marchand" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-center text-sm font-bold uppercase tracking-wider outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+                        <button onclick="validerCodeLivraisonLivreur()" class="w-full py-3.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl transition-all shadow-md active:scale-[0.98]">
+                            Prendre en charge la livraison 📦
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Zone Scanner -->
+                <div id="scannerZone" class="bg-amber-50 border-2 border-dashed border-amber-300 rounded-3xl p-6 text-center hidden flex flex-col justify-center">
+                    <h4 class="text-sm font-bold text-slate-800 uppercase tracking-wider mb-2">📷 Module de scan / validation</h4>
+                    <div class="w-36 h-36 mx-auto my-4 bg-slate-950 rounded-2xl border-4 border-amber-400 relative overflow-hidden flex items-center justify-center shadow-lg">
+                        <div class="w-full h-1 bg-rose-500 absolute left-0 scan-anim"></div>
+                        <span class="text-3xl">📱</span>
+                    </div>
+                    <p id="scanTargetInfo" class="text-slate-700 font-bold text-sm mb-4"></p>
+                    <div class="flex flex-col space-y-2">
+                        <button id="btnConfirmerAutoScan" class="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl shadow-md transition-all">
+                            ⚡ Valider & Encaisser les fonds
+                        </button>
+                        <button onclick="annulerScan()" class="w-full py-2 text-slate-500 hover:text-slate-700 font-medium text-xs">
+                            Annuler
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Vos missions en cours -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+                <h4 class="text-sm font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-3 mb-4">🛵 Vos courses actives</h4>
+                <div id="listeCoursesLivreur" class="space-y-3"></div>
+            </div>
+        </div>
+        
+        <!-- ESPACE CLIENT (ACHETEUR) -->
+        <div id="dashAcheteur" class="dashboard-view hidden space-y-6">
+            <div class="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+                <img src="logo.png" alt="" aria-hidden="true" class="absolute -right-6 -top-6 w-40 opacity-15 mix-blend-overlay rotate-6 pointer-events-none select-none">
+                <div class="relative z-10">
+                    <span class="text-xs font-bold uppercase tracking-widest text-blue-100">EliorPay Client</span>
+                    <h3 class="text-2xl font-black mt-1">Espace Acheteur 🛍️</h3>
+                    <p class="text-blue-100 text-xs mt-2 leading-relaxed">Suivez vos commandes, consignez vos paiements et débloquez-les uniquement à la livraison.</p>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+                <h4 class="text-sm font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-3 mb-4">📜 Vos commandes en cours et passées</h4>
+                <p class="text-slate-500 text-xs mb-4">Si un vendeur vous a envoyé un lien, vous le verrez apparaître ici après l'avoir ouvert, ou vous pouvez entrer le code de suivi directement.</p>
+                <div class="flex space-x-2 mb-6">
+                    <input type="text" id="inputCodeSuiviAcheteur" placeholder="Entrez un code de suivi (ex: EP-12345)" class="flex-grow px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+                    <button onclick="ajouterSuiviAcheteur()" class="px-4 py-2 bg-gpBlue hover:bg-blue-700 text-white font-bold rounded-xl transition-all shadow-md active:scale-95">
+                        Ajouter
+                    </button>
+                </div>
+                
+                <div id="listeCommandesAcheteur" class="space-y-3">
+                    <!-- Rempli dynamiquement -->
+                </div>
+            </div>
+        </div>
+
+        <!-- ZONE DE CONFIRMATION & TÉLÉCHARGEMENT DU REÇU -->
+        <div id="zoneRecuUnique" class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-6 text-center hidden">
+            <span class="text-3xl">🔒</span>
+            <h3 class="text-lg font-black text-emerald-800 mt-2">Paiement triangulé débloqué</h3>
+            <p id="detailsSeparationFonds" class="text-emerald-700 text-xs my-3 leading-relaxed"></p>
+            <div class="flex flex-col sm:flex-row justify-center gap-2 mt-4">
+                <button id="btnTelechargerRecu" class="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-md transition-all">
+                    📥 Télécharger le Reçu Officiel
+                </button>
+                <button onclick="fermerRecu()" class="px-6 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl transition-all">
+                    Fermer & Continuer
+                </button>
+            </div>
+        </div>
+
+        <!-- REGISTRE DE SÉCURITÉ PUBLIC -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 overflow-hidden">
+            <h4 class="text-sm font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-3 mb-4">📜 Registre Centralisé Public (Preuves Sécurisées)</h4>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead>
+                        <tr class="bg-slate-50 text-slate-500 uppercase tracking-wider font-bold">
+                            <th class="p-3">ID Transaction</th>
+                            <th class="p-3">Désignation</th>
+                            <th class="p-3">Acteurs de triangulation</th>
+                            <th class="p-3">Ventilation étanche</th>
+                            <th class="p-3">État</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableHistorique" class="divide-y divide-slate-100">
+                        <!-- Rempli dynamiquement -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Footer -->
+<footer class="w-full text-center py-6 text-[10px] font-medium text-slate-400">
+    🔒 Technologie de séquestre sécurisé de EliorPay par validation triangulée. Tous droits réservés.
+</footer>
+
+<script>
+    let _supabase = null;
+    try {
+        if (typeof supabase !== 'undefined') {
+            const SUPABASE_URL = "https://wxtzomgslgwyvqyvuxpx.supabase.co"; 
+            const SUPABASE_KEY = "sb_publishable_wWyRMOZ_bVh8nrVBqIXs3Q_F40atwOv";
+            _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        }
+    } catch (e) {
+        console.warn("Supabase bypass active - mémoire locale active.");
+    }
+
+    let currentUser = JSON.parse(sessionStorage.getItem('gp_session')) || null;
+    let selectedRole = 'marchand'; 
+    let modeAuthActuel = 'connexion';
+    let currentSelectedTx = null;
+
+    // --- SYSTEME DE TOAST ---
+    function showToast(message, type = 'success') {
+        const container = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        toast.className = `p-4 rounded-xl shadow-xl text-white font-bold text-xs mb-3 flex items-center justify-between pointer-events-auto transition-all transform scale-100 ${type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'}`;
+        toast.innerHTML = `
+            <span>${message}</span>
+            <button class="ml-3 font-black text-sm" onclick="this.parentElement.remove()">×</button>
+        `;
+        container.appendChild(toast);
+        toast.classList.add('toast-active');
+        setTimeout(() => { toast.remove(); }, 4000);
+    }
+
+    // --- SYSTEME DE MODAL INTERNE ---
+    function showModal(title, text, type = 'success', onConfirm = null, showCopyBtn = false, shareCode = '') {
+        const modal = document.getElementById('customModal');
+        const mTitle = document.getElementById('modalTitle');
+        const mMessage = document.getElementById('modalMessage');
+        const mBtn = document.getElementById('modalConfirmBtn');
+        const mIcon = document.getElementById('modalIconContainer');
+        const mCopy = document.getElementById('modalCopyBtn');
+
+        mTitle.innerText = title;
+        mMessage.innerHTML = text.replace(/\n/g, '<br>');
+
+        if (type === 'success') {
+            mIcon.className = "w-10 h-10 rounded-full flex items-center justify-center bg-emerald-100 text-emerald-600 text-xl font-bold";
+            mIcon.innerHTML = "✓";
+            mBtn.className = "w-full py-3 bg-gpBlue hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 transition-all active:scale-[0.98]";
+        } else {
+            mIcon.className = "w-10 h-10 rounded-full flex items-center justify-center bg-rose-100 text-rose-600 text-xl font-bold";
+            mIcon.innerHTML = "✗";
+            mBtn.className = "w-full py-3 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl shadow-lg shadow-rose-500/20 transition-all active:scale-[0.98]";
+        }
+
+        if (showCopyBtn && shareCode) {
+            mCopy.classList.remove('hidden');
+            mCopy.onclick = function() {
+                const linkToCopy = `${window.location.origin}${window.location.pathname}?code=${shareCode}`;
+                const tempInput = document.createElement('input');
+                tempInput.value = linkToCopy;
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                document.execCommand('copy');
+                document.body.removeChild(tempInput);
+                showToast("Lien de validation copié !");
+            };
+        } else {
+            mCopy.classList.add('hidden');
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        mBtn.onclick = function() {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            if (onConfirm) onConfirm();
+        };
+    }
+
+    // --- REINITIALISATION MOT DE PASSE ---
+    function ouvrirReinitialisation() {
+        document.getElementById('zoneReinitialisation').classList.remove('hidden');
+        document.getElementById('zoneReinitialisation').classList.add('flex');
+    }
+    
+    function fermerReinitialisation() {
+        document.getElementById('zoneReinitialisation').classList.add('hidden');
+        document.getElementById('zoneReinitialisation').classList.remove('flex');
+        document.getElementById('resetUsername').value = '';
+        document.getElementById('resetTelephone').value = '';
+        document.getElementById('resetNouveauMdp').value = '';
+    }
+
+    async function confirmerReinitialisation() {
+        const username = document.getElementById('resetUsername').value.trim().toLowerCase();
+        const telephone = document.getElementById('resetTelephone').value.trim();
+        const newPassword = document.getElementById('resetNouveauMdp').value.trim();
+
+        if(!username || !telephone || !newPassword) {
+            return showToast("Veuillez remplir tous les champs", "error");
+        }
+        if(newPassword.length < 4) {
+            return showToast("Le mot de passe est trop court", "error");
+        }
+
+        let userFound = false;
+        
+        // Check Supabase if available
+        if (_supabase) {
+            try {
+                const { data, error } = await _supabase.from('profiles').select('*').eq('username', username).eq('telephone', telephone).maybeSingle();
+                if (data && !error) {
+                    userFound = true;
+                    await _supabase.from('profiles').update({ password: newPassword }).eq('id', data.id);
+                }
+            } catch(e) {}
+        }
+
+        // Check local storage fallback
+        const localUsers = getLocalUsers();
+        const userIndex = localUsers.findIndex(u => u.username === username && u.telephone === telephone);
+        if (userIndex !== -1) {
+            userFound = true;
+            localUsers[userIndex].password = newPassword;
+            localStorage.setItem('gp_local_users', JSON.stringify(localUsers));
+        }
+
+        if(userFound) {
+            fermerReinitialisation();
+            showModal("Succès", "Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.", "success");
+        } else {
+            showToast("Identifiants incorrects ou utilisateur introuvable", "error");
+        }
+    }
+
+    // --- BASE DE SÉCURITÉ LOCALE ---
+    function getLocalUsers() { return JSON.parse(localStorage.getItem('gp_local_users')) || []; }
+    function saveLocalUser(user) {
+        const users = getLocalUsers();
+        if(!users.some(u => u.username === user.username)) {
+            users.push(user);
+            localStorage.setItem('gp_local_users', JSON.stringify(users));
+        }
+    }
+    function getLocalTransactions() { return JSON.parse(localStorage.getItem('gp_local_tx')) || []; }
+    function saveLocalTransaction(tx) {
+        const transactions = getLocalTransactions();
+        const index = transactions.findIndex(t => t.id === tx.id || t.share_code === tx.share_code);
+        if(index !== -1) { transactions[index] = tx; } else { transactions.push(tx); }
+        localStorage.setItem('gp_local_tx', JSON.stringify(transactions));
+    }
+
+    function choisirRole(role) {
+        selectedRole = role;
+        document.querySelectorAll('.role-btn').forEach(btn => {
+            btn.classList.remove('bg-blue-50', 'border-gpBlue', 'text-gpBlue');
+            btn.classList.add('bg-slate-50', 'border-transparent', 'text-slate-600');
+        });
+        const activeBtn = document.getElementById('role' + role.charAt(0).toUpperCase() + role.slice(1));
+        if(activeBtn) {
+            activeBtn.classList.remove('bg-slate-50', 'border-transparent', 'text-slate-600');
+            activeBtn.classList.add('bg-blue-50', 'border-gpBlue', 'text-gpBlue');
+        }
+    }
+
+    function basculerModeAuth(mode) {
+        modeAuthActuel = mode;
+        const tabConnexion = document.getElementById('tabConnexion');
+        const tabInscription = document.getElementById('tabInscription');
+        const zonePhone = document.getElementById('zoneTelephoneInscription');
+        const zoneRoles = document.getElementById('zoneSelecteurRole');
+        const inputUsername = document.getElementById('authUsername');
+        const btn = document.getElementById('btnActionAuth');
+        const noteMarchand = document.getElementById('noteInscriptionMarchand');
+        const pwdLink = document.getElementById('lienMdpOublie');
+
+        if (mode === 'connexion') {
+            tabConnexion.className = "flex-1 py-2 text-xs font-bold rounded-lg transition-all text-white bg-gpBlue shadow-sm";
+            tabInscription.className = "flex-1 py-2 text-xs font-bold rounded-lg transition-all text-slate-600";
+            zonePhone.classList.add('hidden');
+            zoneRoles.classList.remove('hidden'); 
+            inputUsername.classList.remove('hidden');
+            noteMarchand.classList.add('hidden');
+            if(pwdLink) pwdLink.classList.remove('hidden');
+            
+            inputUsername.placeholder = "Ex: gp-client-1234";
+            btn.innerHTML = "<span>Se connecter en toute sécurité</span>";
+        } else {
+            tabInscription.className = "flex-1 py-2 text-xs font-bold rounded-lg transition-all text-white bg-gpBlue shadow-sm";
+            tabConnexion.className = "flex-1 py-2 text-xs font-bold rounded-lg transition-all text-slate-600";
+            zonePhone.classList.remove('hidden');
+            zoneRoles.classList.add('hidden'); 
+            inputUsername.classList.add('hidden'); 
+            noteMarchand.classList.remove('hidden');
+            if(pwdLink) pwdLink.classList.add('hidden');
+
+            btn.innerHTML = "<span>Générer mon Compte Vendeur ⚡</span>";
+            selectedRole = 'marchand'; 
+        }
+    }
+
+    function executerAuthentification() {
+        if (modeAuthActuel === 'connexion') { connexionUtilisateur(); } else { inscriptionSecurisee(); }
+    }
+
+    async function inscriptionSecurisee() {
+        const telephone = document.getElementById('authTelephone').value.trim();
+        const password = document.getElementById('authPassword').value.trim();
+
+        if(!telephone) return showModal("Attention", "Le numéro de téléphone est requis.", "error");
+        if(!password || password.length < 4) return showModal("Attention", "Choisissez un mot de passe (4 caractères min.).", "error");
+
+        const chiffreAleatoire = Math.floor(1000 + Math.random() * 9000);
+        const pseudoGenere = `gp-marchand-${chiffreAleatoire}`;
+        const nouveauUUID = crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { let r=Math.random()*16|0,v=c=='x'?r:(r&0x3|0x8);return v.toString(16); });
+
+        const tempProfile = { id: nouveauUUID, username: pseudoGenere, role: 'marchand', telephone: telephone, password: password, solde_points: 0 };
+
+        if (_supabase) {
+            try { await _supabase.from('profiles').insert([tempProfile]); } catch (e) { console.warn("Supabase offline."); }
+        }
+        saveLocalUser(tempProfile);
+
+        showModal(
+            "Compte Créé ! 🎉",
+            `Voici vos identifiants d'accès :<br><br><b>Pseudo :</b> <span class="bg-emerald-50 text-emerald-600 px-2 py-1 rounded text-sm font-mono font-bold">${pseudoGenere.toUpperCase()}</span><br><b>Mot de passe :</b> <span class="bg-emerald-50 text-emerald-600 px-2 py-1 rounded text-sm font-mono font-bold">${password}</span><br><br>Prenez une capture !`,
+            'success',
+            function() {
+                currentUser = tempProfile;
+                sessionStorage.setItem('gp_session', JSON.stringify(currentUser));
+                redirectionTableauDeBord();
+            }
+        );
+    }
+
+    async function connexionUtilisateur() {
+        const username = document.getElementById('authUsername').value.trim().toLowerCase();
+        const password = document.getElementById('authPassword').value.trim();
+
+        if(!username || !password) return showModal("Erreur", "Saisissez votre pseudo et mot de passe.", "error");
+
+        let profile = null;
+        if (_supabase) {
+            try {
+                let { data, error } = await _supabase.from('profiles').select('*').eq('username', username).maybeSingle();
+                if (!error && data) profile = data;
+            } catch(e) {}
+        }
+        if (!profile) profile = getLocalUsers().find(u => u.username === username);
+        if (!profile || profile.password !== password) return showModal("Erreur", "Identifiants incorrects.", "error");
+        if (profile.role !== selectedRole) return showModal("Erreur", `Ce compte est un profil ${profile.role.toUpperCase()}.`, "error");
+
+        currentUser = profile;
+        sessionStorage.setItem('gp_session', JSON.stringify(currentUser));
+        redirectionTableauDeBord();
+    }
+
+    function deconnexion() {
+        currentUser = null;
+        sessionStorage.removeItem('gp_session');
+        window.location.search = ''; 
+    }
+
+    async function verifierEtChargerPortailClient(codeSuivi) {
+        let tx = null;
+        if (_supabase) {
+            try {
+                const { data } = await _supabase.from('transactions').select('*').eq('share_code', codeSuivi).maybeSingle();
+                if (data) tx = data;
+            } catch (e) {}
+        }
+        if (!tx) tx = getLocalTransactions().find(t => t.share_code === codeSuivi);
+
+        if (!tx) {
+            document.getElementById('authSection').classList.remove('hidden');
+            return showModal("Introuvable", "Lien de transaction inexistant.", "error");
+        }
+
+        currentSelectedTx = tx;
+
+        document.getElementById('authSection').classList.add('hidden');
+        document.getElementById('appInternalLayout').classList.add('hidden');
+        document.getElementById('ecranLienClient').classList.remove('hidden');
+
+        const detailsDiv = document.getElementById('portalCardDetails');
+        const actionZone = document.getElementById('portalActionZone');
+
+        detailsDiv.innerHTML = `
+            <div class="flex justify-between border-b pb-2"><span class="text-xs text-slate-400">Contrat</span> <span class="text-xs font-mono font-bold">${tx.share_code}</span></div>
+            <div class="flex justify-between border-b py-2"><span class="text-xs text-slate-400">Article</span> <span class="text-xs font-bold text-slate-800">${tx.nom_article}</span></div>
+            <div class="flex justify-between border-b py-2"><span class="text-xs text-slate-400">Prix Article</span> <span class="text-xs font-black text-emerald-600">${tx.montant_marchandise} FCFA</span></div>
+            <div class="flex justify-between border-b py-2"><span class="text-xs text-slate-400">Livraison</span> <span class="text-xs font-bold text-slate-800">${tx.montant_livraison} FCFA</span></div>
+            <div class="flex justify-between pt-2"><span class="text-xs text-slate-400">Total Séquestre</span> <span class="text-sm font-black text-gpBlue">${tx.montant_marchandise + tx.montant_livraison} FCFA</span></div>
+        `;
+
+        if (tx.statut === 'initiee') {
+            actionZone.innerHTML = `
+                <button onclick="consignerFondsDepuisPortail()" class="w-full py-4 bg-gpBlue hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg transition-all active:scale-95">
+                    🔒 Consigner mes fonds sous Séquestre
+                </button>
+                <p class="text-[10px] text-slate-400 mt-2 text-center">Votre argent est sécurisé. Le marchand ne sera payé que lorsque vous validerez la livraison.</p>
+            `;
+        } else if (tx.statut === 'fonds_consignes') {
+            actionZone.innerHTML = `
+                <div class="bg-white border-2 border-dashed border-gpBlue rounded-xl p-4 text-center">
+                    <span class="text-xs font-bold text-slate-800">Voici votre QR Code de déblocage :</span>
+                    <div class="my-3 flex justify-center">
+                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=130x130&data=${tx.code_secret_client}" class="border-4 border-white shadow-md rounded-xl" alt="QR Code">
+                    </div>
+                    <span class="text-lg font-black text-gpBlue tracking-widest">${tx.code_secret_client}</span>
+                    <p class="text-[10px] text-amber-600 font-bold mt-2">⚠️ Présentez ce code au livreur UNIQUEMENT après avoir inspecté l'article.</p>
+                </div>
+            `;
+        } else if (tx.statut === 'complete') {
+            actionZone.innerHTML = `
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-center">
+                    <span class="text-2xl">🎉</span>
+                    <h4 class="text-emerald-800 font-bold text-sm mt-1">Transaction Clôturée</h4>
+                    <p class="text-[10px] text-emerald-600 mt-1">La marchandise a été validée et les fonds ont été ventilés.</p>
+                    <button onclick="genererEtTelechargerRecu()" class="w-full mt-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-md transition-all">
+                        📥 Télécharger mon Reçu
+                    </button>
+                </div>
+            `;
+        }
+    }
+
+    async function consignerFondsDepuisPortail() {
+        if (!currentSelectedTx) return;
+        currentSelectedTx.client_valide_code = true;
+        currentSelectedTx.statut = 'fonds_consignes';
+
+        if (_supabase) {
+            try { await _supabase.from('transactions').update(currentSelectedTx).eq('id', currentSelectedTx.id); } catch(e) {}
+        }
+        saveLocalTransaction(currentSelectedTx);
+        showModal("Fonds Consignés 🔒", "Vos fonds ont été placés sous séquestre sécurisé. Présentez votre QR Code au livreur.", "success", function() {
+            verifierEtChargerPortailClient(currentSelectedTx.share_code);
+        });
+    }
+
+    function redirectionTableauDeBord() {
+        if(!currentUser) return;
+        document.getElementById('authSection').classList.add('hidden');
+        document.getElementById('ecranLienClient').classList.add('hidden');
+        document.getElementById('appInternalLayout').classList.remove('hidden');
+        document.getElementById('userSessionInfo').innerText = `${currentUser.username.toUpperCase()}`;
+        
+        document.querySelectorAll('.dashboard-view').forEach(el => el.classList.add('hidden'));
+        
+        let roleId = currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1);
+        const userDash = document.getElementById('dash' + roleId);
+        if(userDash) userDash.classList.remove('hidden');
+        
+        if (_supabase) {
+            _supabase.channel('schema-db-changes').on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => { fetchEtRenderDonnees(); }).subscribe();
+        }
+        fetchEtRenderDonnees();
+    }
+
+    async function creerTransactionMarchand() {
+        const nom = document.getElementById('mNomCourse').value.trim();
+        const mM = parseFloat(document.getElementById('mMontantM').value);
+        const mL = parseFloat(document.getElementById('mMontantL').value);
+        
+        if(!nom || isNaN(mM) || isNaN(mL)) return showModal("Erreur", "Saisissez les informations correctement.", "error");
+
+        const shareCode = 'EP-' + Math.floor(10000 + Math.random() * 90000);
+        const secretCode = 'QR-' + Math.floor(1000 + Math.random() * 9000);
+
+        const newTx = {
+            id: 'tx-' + Math.floor(100000 + Math.random() * 900000),
+            share_code: shareCode, 
+            nom_article: nom, 
+            montant_marchandise: mM, 
+            montant_livraison: mL,
+            marchand_id: currentUser.id, 
+            code_secret_client: secretCode, 
+            statut: 'initiee',
+            created_at: new Date().toISOString()
+        };
+
+        if (_supabase) {
+            try { await _supabase.from('transactions').insert([newTx]); } catch(e) {}
+        }
+        saveLocalTransaction(newTx);
+
+        document.getElementById('mNomCourse').value = '';
+        document.getElementById('mMontantM').value = '';
+        document.getElementById('mMontantL').value = '';
+        
+        showModal("Contrat Créé ! ⚡", `Code de suivi à transmettre :<br><b class="text-xl text-gpBlue">${shareCode}</b>`, "success", fetchEtRenderDonnees, true, shareCode);
+    }
+
+    async function validerCodeLivraisonLivreur() {
+        const code = document.getElementById('inputLivreurCodeMission').value.trim().toUpperCase();
+        if(!code) return showModal("Attention", "Saisissez le code.", "error");
+
+        let tx = null;
+        if (_supabase) { try { const { data } = await _supabase.from('transactions').select('*').eq('share_code', code).maybeSingle(); if(data) tx = data; } catch(e) {} }
+        if(!tx) tx = getLocalTransactions().find(t => t.share_code === code);
+        if(!tx) return showModal("Erreur", "Code introuvable.", "error");
+
+        tx.livreur_id = currentUser.id;
+        tx.livreur_valide_code = true;
+
+        if (_supabase) { try { await _supabase.from('transactions').update(tx).eq('id', tx.id); } catch(e) {} }
+        saveLocalTransaction(tx);
+
+        document.getElementById('inputLivreurCodeMission').value = '';
+        showModal("Course Affectée ! 🛵", `Livraison prise en charge pour : ${tx.nom_article}.`, "success");
+        fetchEtRenderDonnees();
+    }
+
+    function ouvrirScannerLivreur(id, nom, mL) {
+        document.getElementById('scanTargetInfo').innerText = `Validation pour : ${nom}`;
+        document.getElementById('scannerZone').classList.remove('hidden');
+        document.getElementById('btnConfirmerAutoScan').onclick = function() { finaliserTransactionUnique(id); };
+    }
+    function annulerScan() { document.getElementById('scannerZone').classList.add('hidden'); }
+
+    async function finaliserTransactionUnique(id) {
+        document.getElementById('scannerZone').classList.add('hidden');
+        let tx = null;
+        if (_supabase) { try { const { data } = await _supabase.from('transactions').select('*').eq('id', id).maybeSingle(); if(data) tx = data; } catch(e) {} }
+        if(!tx) tx = getLocalTransactions().find(t => t.id === id);
+        if(!tx) return;
+
+        let nouveauSolde = (parseFloat(currentUser.solde_points) || 0) + parseFloat(tx.montant_livraison);
+        currentUser.solde_points = nouveauSolde;
+        sessionStorage.setItem('gp_session', JSON.stringify(currentUser));
+
+        if (_supabase) { try { await _supabase.from('profiles').update({ solde_points: nouveauSolde }).eq('id', currentUser.id); } catch(e) {} }
+        const localUsers = getLocalUsers();
+        const uIdx = localUsers.findIndex(u => u.id === currentUser.id);
+        if(uIdx !== -1) { localUsers[uIdx].solde_points = nouveauSolde; localStorage.setItem('gp_local_users', JSON.stringify(localUsers)); }
+
+        tx.statut = 'complete';
+        if (_supabase) { try { await _supabase.from('transactions').update({ statut: 'complete' }).eq('id', id); } catch(e) {} }
+        saveLocalTransaction(tx);
+        currentSelectedTx = tx;
+
+        document.getElementById('detailsSeparationFonds').innerHTML = `
+            <b>Montant Marchandise :</b> <b class="text-emerald-600">+${tx.montant_marchandise} FCFA</b> pour le marchand.<br>
+            <b>Frais Livraison :</b> Votre solde a été crédité de <b class="text-emerald-600">+${tx.montant_livraison} FCFA</b>.
+        `;
+        document.getElementById('zoneRecuUnique').classList.remove('hidden');
+        document.getElementById('btnTelechargerRecu').onclick = genererEtTelechargerRecu;
+        window.scrollTo({ top: document.getElementById('zoneRecuUnique').offsetTop, behavior: 'smooth' });
+        fetchEtRenderDonnees();
+    }
+    function fermerRecu() { document.getElementById('zoneRecuUnique').classList.add('hidden'); }
+
+    function genererEtTelechargerRecu() {
+        const tx = currentSelectedTx;
+        if (!tx) return;
+        const svgContent = `
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 550" width="100%" height="100%">
+                <rect width="400" height="550" rx="20" fill="#0c1b33"/>
+                <circle cx="200" cy="80" r="35" fill="#2563eb"/>
+                <text x="200" y="87" fill="#ffffff" font-size="28" font-family="sans-serif" font-weight="bold" text-anchor="middle">✓</text>
+                <text x="200" y="150" fill="#ffffff" font-size="22" font-family="sans-serif" font-weight="900" text-anchor="middle">EliorPay</text>
+                <text x="200" y="170" fill="#d97706" font-size="11" font-family="sans-serif" font-weight="bold" text-anchor="middle">REÇU DE SÉQUESTRE COMPTABLE SÉCURISÉ</text>
+                <line x1="40" y1="200" x2="360" y2="200" stroke="#1e293b" stroke-width="2" stroke-dasharray="5,5"/>
+                <text x="40" y="240" fill="#94a3b8" font-size="12" font-family="sans-serif">Code Suivi</text>
+                <text x="360" y="240" fill="#ffffff" font-size="12" font-family="sans-serif" font-weight="bold" text-anchor="end">${tx.share_code}</text>
+                <text x="40" y="270" fill="#94a3b8" font-size="12" font-family="sans-serif">Désignation</text>
+                <text x="360" y="270" fill="#ffffff" font-size="12" font-family="sans-serif" font-weight="bold" text-anchor="end">${tx.nom_article}</text>
+                <line x1="40" y1="320" x2="360" y2="320" stroke="#1e293b" stroke-width="2"/>
+                <text x="40" y="360" fill="#94a3b8" font-size="12" font-family="sans-serif">Marchandise</text>
+                <text x="360" y="360" fill="#ffffff" font-size="12" font-family="sans-serif" font-weight="bold" text-anchor="end">${tx.montant_marchandise} FCFA</text>
+                <text x="40" y="390" fill="#94a3b8" font-size="12" font-family="sans-serif">Livraison</text>
+                <text x="360" y="390" fill="#ffffff" font-size="12" font-family="sans-serif" font-weight="bold" text-anchor="end">${tx.montant_livraison} FCFA</text>
+                <rect x="40" y="440" width="320" height="50" rx="10" fill="#2563eb"/>
+                <text x="60" y="470" fill="#93c5fd" font-size="12" font-family="sans-serif" font-weight="bold">Total Triangulé</text>
+                <text x="340" y="470" fill="#ffffff" font-size="16" font-family="sans-serif" font-weight="900" text-anchor="end">${tx.montant_marchandise + tx.montant_livraison} FCFA</text>
+            </svg>
+        `;
+        const svgBlob = new Blob([svgContent], {type: 'image/svg+xml;charset=utf-8'});
+        const svgUrl = URL.createObjectURL(svgBlob);
+        const a = document.createElement('a'); a.href = svgUrl; a.download = `Recu_EliorPay_${tx.share_code}.svg`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }
+
+    async function fetchEtRenderDonnees() {
+        if(!currentUser) return;
+        let allTx = []; let allProfiles = [];
+        if (_supabase) {
+            try {
+                const { data: txs } = await _supabase.from('transactions').select('*').order('created_at', { ascending: false });
+                const { data: profs } = await _supabase.from('profiles').select('*');
+                if(txs) allTx = txs; if(profs) allProfiles = profs;
+            } catch(e) {}
+        }
+        getLocalTransactions().forEach(lt => { if(!allTx.some(t => t.id === lt.id)) allTx.unshift(lt); });
+        getLocalUsers().forEach(lu => { if(!allProfiles.some(p => p.id === lu.id)) allProfiles.push(lu); });
+
+        const findName = (id) => { const p = allProfiles.find(u => u.id === id); return p ? p.username.toUpperCase() : '⏳ Non attribué'; };
+
+        if(currentUser.role === 'marchand') {
+            const mesTransactions = allTx.filter(t => t.marchand_id === currentUser.id);
+            let caEncaisse = 0; let caSequestre = 0; let fraisLivraison = 0;
+            mesTransactions.forEach(t => {
+                if (t.statut === 'complete') { caEncaisse += t.montant_marchandise; fraisLivraison += t.montant_livraison; }
+                else if (t.statut === 'fonds_consignes') { caSequestre += (t.montant_marchandise + t.montant_livraison); }
+            });
+            document.getElementById('marchandCAEncaisse').innerText = `${caEncaisse} FCFA`;
+            document.getElementById('marchandCASequestre').innerText = `${caSequestre} FCFA`;
+            document.getElementById('marchandFraisLivraison').innerText = `${fraisLivraison} FCFA`;
+
+            const activeVentes = mesTransactions.filter(t => t.statut !== 'complete');
+            document.getElementById('listeVentesMarchand').innerHTML = activeVentes.length === 0 ? 
+                `<p class='text-slate-400 text-xs text-center py-4'>Aucune commande en cours.</p>` : 
+                activeVentes.map(t => {
+                    const trackingLink = `${window.location.origin}${window.location.pathname}?code=${t.share_code}`;
+                    return `
+                        <div class="bg-slate-50 rounded-xl p-4 border border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                            <div>
+                                <span class="text-[10px] font-black text-slate-400 uppercase">CONTRAT #${t.share_code}</span>
+                                <span class="font-bold text-slate-800 text-sm block">${t.nom_article}</span>
+                                <div class="flex items-center space-x-2 mt-1 text-[10px] font-bold text-slate-500">
+                                    <span class="bg-slate-200/50 px-2 py-0.5 rounded">📦 Prix : ${t.montant_marchandise} F</span>
+                                    <span class="bg-slate-200/50 px-2 py-0.5 rounded">🛵 Coursier : ${t.montant_livraison} F</span>
+                                </div>
+                            </div>
+                            <button onclick="navigator.clipboard.writeText('${trackingLink}'); showToast('Lien copié !');" class="px-3 py-1.5 bg-blue-50 text-gpBlue border border-blue-200 text-xs font-bold rounded-lg hover:bg-blue-100">
+                                🔗 Copier lien
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+        }
+
+        if(currentUser.role === 'livreur') {
+            const mesLivraisons = allTx.filter(t => t.livreur_id === currentUser.id);
+            const terminees = mesLivraisons.filter(t => t.statut === 'complete');
+            const actives = mesLivraisons.filter(t => t.statut !== 'complete');
+            
+            let soldeCumulative = 0; terminees.forEach(t => { soldeCumulative += t.montant_livraison; });
+            document.getElementById('livreurSoldeGains').innerText = `${soldeCumulative} FCFA`;
+            document.getElementById('livreurTotalCourses').innerText = `${terminees.length} courses`;
+
+            document.getElementById('listeCoursesLivreur').innerHTML = actives.length === 0 ? 
+                `<p class='text-slate-400 text-xs text-center py-4'>Aucune livraison en cours.</p>` : 
+                actives.map(t => `
+                    <div class="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                        <span class="font-bold text-slate-800 text-sm block mt-0.5">${t.nom_article}</span>
+                        <div class="flex items-center justify-between border-t border-slate-200/50 mt-3 pt-3">
+                            <div>
+                                <span class="text-[10px] text-slate-400 block">Gain de course</span>
+                                <span class="text-xs font-bold text-emerald-600">+${t.montant_livraison} FCFA</span>
+                            </div>
+                            ${t.client_valide_code ? 
+                                `<button onclick="ouvrirScannerLivreur('${t.id}', '${t.nom_article}', ${t.montant_livraison})" class="px-4 py-2 bg-emerald-500 text-white font-bold rounded-xl text-xs shadow-md">📷 Scanner Client</button>` : 
+                                `<span class="px-3 py-1 bg-amber-50 text-amber-600 text-[10px] rounded-lg font-bold">⏳ En attente client</span>`
+                            }
+                        </div>
+                    </div>
+                `).join('');
+        }
+
+        const historiqueFiltre = allTx.filter(t => t.statut === 'complete');
+        document.getElementById('tableHistorique').innerHTML = historiqueFiltre.length === 0 ? 
+            `<tr><td colspan='5' class='p-6 text-center text-slate-400 text-xs'>Aucune preuve enregistrée.</td></tr>` : 
+            historiqueFiltre.map(t => `
+                <tr class="hover:bg-slate-50 transition-all font-medium text-slate-600 text-[11px]">
+                    <td class="p-3 font-mono text-slate-400">#${t.id.substring(0,8)}</td>
+                    <td class="p-3 font-bold text-slate-800">${t.nom_article}</td>
+                    <td class="p-3">🛒 ${findName(t.marchand_id)} ➔ 🛵 ${findName(t.livreur_id)}</td>
+                    <td class="p-3 font-bold text-emerald-600">${t.montant_marchandise + t.montant_livraison} F</td>
+                    <td class="p-3"><span class="inline-flex px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase rounded">Clôturé & ventilé</span></td>
+                </tr>
+            `).join('');
+    }
+
+    // Amorçage initial au chargement de la page
+    window.onload = function () {
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlCode = urlParams.get('code');
+        if (urlCode) {
+            verifierEtChargerPortailClient(urlCode.toUpperCase());
+        } else if(currentUser) {
+            redirectionTableauDeBord();
+        }
+    };
+</script>
+</body>
+</html>
